@@ -8,7 +8,7 @@
 <title>시험 시계</title>
 <meta name="description" content="현재 시각, 시험 마감 시각, 퇴실 가능 시각을 크게 보여 주는 화면">
 <style>
-:root{--paper:#f4f1e8;--ink:#262721;--red:#bd392a;--white:#fffdf7;--yellow:#f5dc6d;--muted:#66655d;--line:#ccc8bd;--focus:#1d6d94}
+:root{--paper:#f4f1e8;--ink:#262721;--red:#bd392a;--white:#fffdf7;--muted:#66655d;--line:#ccc8bd;--focus:#1d6d94;--green:#1f7a4d}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;min-height:100vh;min-height:100dvh;background:var(--paper);color:var(--ink);font-family:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.3;word-break:keep-all}
@@ -25,26 +25,19 @@ input{width:100%;min-width:0;height:60px;padding:0 16px;font-size:24px;font-vari
 .start{height:60px;border:0;border-radius:8px;background:var(--ink);color:var(--white);font-size:20px;font-weight:700}
 .hint{margin:0;color:var(--muted);font-size:15px}
 
-#board{min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
-.tools{display:flex;justify-content:flex-end;gap:8px;padding:16px 20px}
-.tools button{padding:8px 14px;font-size:14px;background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--muted)}
+/* 아래 여백을 더 줘서 가운데보다 조금 위에 놓는다 */
+#board{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;padding:5vh 20px 17vh;text-align:center;
+  /* 숫자 폭이 일정한 글꼴을 먼저 써서 초가 바뀌어도 흔들리지 않는다 */
+  font-family:"Helvetica Neue",Arial,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock{font-size:min(21vw,42vh);line-height:1.1}
+.line{font-size:min(6vw,11.5vh);line-height:1.35}
+.open{color:var(--green)}
+.over{color:var(--red)}
+.tools{position:fixed;top:16px;right:20px;display:flex;gap:8px;transition:opacity .3s}
+.tools button{padding:8px 14px;font-size:14px;font-weight:400;letter-spacing:0;background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--muted)}
 .tools button:hover{background:var(--white);color:var(--ink)}
-.now{display:grid;place-content:center;justify-items:center}
-.label{font-size:clamp(18px,min(2.6vw,4.6vh),48px);font-weight:700}
-/* 숫자 폭이 일정한 글꼴을 먼저 써서 초가 바뀌어도 흔들리지 않는다 */
-#clock,.value{font-family:"Helvetica Neue",Arial,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
-#clock{font-size:min(21vw,46vh);font-weight:800;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:2px solid var(--ink)}
-.facts>div{padding:clamp(16px,3.4vh,44px) 20px;text-align:center}
-.facts>div+div{border-left:2px solid var(--ink)}
-.value{font-size:min(6.6vw,14vh);font-weight:800;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.open{background:var(--yellow)}
-.over{background:var(--red);color:var(--white)}
-@media (max-width:600px){
-  .facts{grid-template-columns:minmax(0,1fr)}
-  .facts>div+div{border-left:0;border-top:2px solid var(--ink)}
-  .value{font-size:min(12vw,11vh)}
-}
+.idle{cursor:none}
+.idle .tools:not(:focus-within){opacity:0}
 </style>
 </head>
 <body>
@@ -64,14 +57,9 @@ input{width:100%;min-width:0;height:60px;padding:0 16px;font-size:24px;font-vari
     <button id="edit" type="button">시각 바꾸기</button>
     <button id="full" type="button">전체 화면</button>
   </div>
-  <div class="now">
-    <div class="label">현재 시각</div>
-    <div id="clock" role="timer" aria-live="off"></div>
-  </div>
-  <div class="facts" aria-live="polite">
-    <div id="endBox"><div id="endLabel" class="label"></div><div id="endValue" class="value"></div></div>
-    <div id="exitBox"><div class="label">퇴실</div><div id="exitValue" class="value"></div></div>
-  </div>
+  <div id="clock" role="timer" aria-live="off"></div>
+  <div id="endLine" class="line" aria-live="polite"></div>
+  <div id="exitLine" class="line" aria-live="polite"></div>
 </main>
 
 <script>
@@ -120,14 +108,13 @@ function tick() {
   put($('clock'), hm(now) + ':' + two(new Date(now).getSeconds()));
 
   const over = now >= exam.end;
-  put($('endLabel'), over ? hm(exam.end) + ' 마감' : '시험 마감');
-  put($('endValue'), over ? '시험 종료' : hm(exam.end));
-  $('endBox').classList.toggle('over', over);
+  put($('endLine'), over ? '시험 종료' : '시험 마감 ' + hm(exam.end));
+  $('endLine').classList.toggle('over', over);
 
   const exitAt = Math.min(exam.start + EXIT_AFTER_MIN * MIN, exam.end);
   const open = now >= exitAt;
-  put($('exitValue'), open ? '지금 가능' : hm(exitAt) + '부터 가능');
-  $('exitBox').classList.toggle('open', open);
+  put($('exitLine'), (open ? '지금' : hm(exitAt) + '부터') + ' 퇴실 가능');
+  $('exitLine').classList.toggle('open', open);
 }
 
 function show() {
@@ -172,8 +159,18 @@ document.addEventListener('fullscreenchange', () => {
 });
 document.addEventListener('visibilitychange', () => { tick(); keepAwake(); });
 
+// 마우스를 3초 동안 쓰지 않으면 단추와 화살표를 숨긴다
+let idleTimer;
+function wake() {
+  $('board').classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => $('board').classList.add('idle'), 3000);
+}
+for (const type of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(type, wake);
+
 exam = load();
 show();
+wake();
 setInterval(tick, 200);
 </script>
 </body>
